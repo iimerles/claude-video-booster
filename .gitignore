@@ -1,0 +1,28 @@
+# Local dependency bundle (Windows vendored wheels)
+.cvb-deps/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Generated evidence packs and local trials
+cvb-out/
+tryout/
+demo-results/
+*.pack/
+
+# Secrets and local env
+.env
+.env.*
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Local answers and caches that may contain user video content
+answers/
+.cvb-cache/
