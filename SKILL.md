@@ -7,7 +7,7 @@ description: Analyze a video file or link, summarize speech, read screen details
 
 以本文件所在目录为项目根目录。命令从根目录运行，完整参数见 `python scripts/cvb.py prepare --help`。安装和 Windows 入口见 README.md。
 
-## 按问题取证
+## 按问题选择命令
 
 - 用户问“说了什么”时用 `--mode speech`。先读 `transcript.json`。没有字幕时可提供现有的本地 faster-whisper 模型目录 `--asr-model DIR`；缺少语音证据时明确说明。
 - 常规总结用 `python scripts/cvb.py prepare "视频路径或链接"`。读命令返回的 `pack` 下的 `index.txt` 和相关拼图。时间已对齐原片秒数。若用户给了时间段，加 `--start 秒 --end 秒`。
