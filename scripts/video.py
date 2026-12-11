@@ -26,7 +26,12 @@ def metadata(path):
         duration = c.duration / av.time_base if c.duration else None
         if v.duration is not None:
             duration = float(((v.start_time or 0) + v.duration) * v.time_base) - origin(c)
-        return dict(duration=duration, width=v.width, height=v.height,
+        width, height = v.width, v.height
+        # Prefer display size when a rotation side-data is present.
+        rotation = getattr(v, "rotation", 0) or 0
+        if abs(rotation) % 180 == 90:
+            width, height = height, width
+        return dict(duration=duration, width=width, height=height,
                     audio=bool(c.streams.audio), subtitles=len(c.streams.subtitles))
 
 
@@ -107,6 +112,14 @@ def nearest(times, at):
 
 def choose(points, start, end, sampler, detail):
     selected, routes = [], []
+    seen = set()
+
+    def take(p, reason, large):
+        if p.pts in seen:
+            return
+        seen.add(p.pts)
+        selected.append((p, reason, large))
+
     for _, iterator in groupby(points, key=lambda p: int((p.t-start) // 12)):
         part = list(iterator)
         cuts = [i for i in range(1, len(part)) if part[i].change >= 28]
@@ -119,17 +132,17 @@ def choose(points, start, end, sampler, detail):
         if route == "detail":
             for i, p in enumerate(part):
                 if i == 0 or p.keep:
-                    selected.append((p, p.keep or "segment-start", detail or p.keep in {"regional-change","first"}))
+                    take(p, p.keep or "segment-start", detail or p.keep in {"regional-change","first"})
         else:
             times = [p.t for p in part]
             bounds = [0, *cuts, len(part)]
             for lo, hi in zip(bounds, bounds[1:]):
                 p = part[nearest(times, (part[lo].t + part[hi-1].t)/2)]
-                selected.append((p, "shot-midpoint", times[hi-1]-times[lo] >= 3))
+                take(p, "shot-midpoint", times[hi-1]-times[lo] >= 3)
                 # Preserve movement inside long uncut shots.
                 if times[hi-1]-times[lo] >= 5 and median(x.change for x in part[lo:hi]) > 3:
                     for q in (part[lo], part[hi-1]):
-                        selected.append((q, "motion-context", False))
+                        take(q, "motion-context", False)
     return sorted(selected, key=lambda row: row[0].t), routes
 
 
@@ -156,7 +169,10 @@ def thin(rows, limit):
 
 
 def frame_images(path, entries, start, end):
-    wanted = {e["pts"]: e for e in entries}
+    # Map pts -> list of entries so duplicate pts still yield one image each.
+    wanted = {}
+    for e in entries:
+        wanted.setdefault(e["pts"], []).append(e)
     with av.open(str(path)) as c:
         stream = video_stream(c)
         sar = float(stream.sample_aspect_ratio or 1)
@@ -168,9 +184,10 @@ def frame_images(path, entries, start, end):
                 im = im.resize((max(1, round(im.width*sar)), im.height), Image.Resampling.LANCZOS)
             if f.rotation:
                 im = im.rotate(f.rotation, expand=True)
-            yield wanted.pop(f.pts), im
+            group = wanted.pop(f.pts)
+            for i, e in enumerate(group):
+                yield e, im if i == len(group) - 1 else im.copy()
             if not wanted:
                 return
     if wanted:
         raise ValueError("Could not recover selected source timestamps")
-

@@ -34,6 +34,14 @@ def ask(args, transport=post):
                    provider_input_count=None,usage=None)
     if not (args.count or args.send):
         return summary
+    if not boards:
+        if len(files) > 100:
+            raise ValueError(f"--view frames has {len(files)} images; Claude allows at most 100 per request")
+        total = sum((pack / name).stat().st_size for name in files)
+        if total > 32 * 1024 * 1024:
+            raise ValueError(
+                f"--view frames payload is {total} bytes; keep under 32MB or use --view boards"
+            )
     blocks = []
     for name in files:
         path = (pack/name).resolve(strict=True)
